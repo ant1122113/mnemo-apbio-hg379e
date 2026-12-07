@@ -1,0 +1,44 @@
+# Mnemo — AP Biology flashcards
+
+An Anki-style flashcard app with **530 cards** for AP Biology **Units 1, 2, 3, 7 and 8**, scheduled with FSRS‑6 (the spaced‑repetition algorithm Anki uses) and paced for an exam on **15 December 2026**.
+
+| Unit | Cards |
+|---|---|
+| 1 – Chemistry of Life | 93 |
+| 2 – Cells | 105 |
+| 3 – Cellular Energetics | 94 |
+| 7 – Natural Selection | 117 |
+| 8 – Ecology | 121 |
+
+## Use it
+
+Open the link you were sent. Nothing to sign up for, no account.
+
+**iPhone:** open the link in **Safari** (from Gmail, tap the Safari icon first) → **Share** → **Add to Home Screen**. Study from the new Mnemo icon.
+**Android:** open the link in **Chrome** → **⋮** → **Install app** / **Add to Home screen**.
+**Computer:** just use the page, or install it from the browser's address bar (Chrome/Edge).
+
+It works offline once installed.
+
+## Your progress
+
+- Saved **only on your own device**, inside the app. Nothing is uploaded.
+- Progress in the Home Screen app and in the browser are separate — pick one and stick with it.
+- To move to another device: **Settings → Export**, then **Settings → Import** on the other one.
+- Deleting the Home Screen app or clearing the browser's website data deletes your progress — export first.
+
+## How it schedules
+
+- About 89 new cards a day so every card is introduced by **12 Dec**; 13–14 Dec are review‑only.
+- Cards you'd likely forget before the exam come back for one more review the day before.
+- Different exam date? Deck ⚙ → **Options → Exam date**.
+
+## About the cards
+
+Written from the College Board *AP Biology Course and Exam Description* (effective Fall 2025) and cross‑checked against Khan Academy's AP/College Biology course. Topics the CED marks "beyond the scope of the AP Exam" are left out. 58 cards tagged `beyond-ced` go slightly further (from Khan Academy); suspend them in **Browse** (`tag:beyond-ced`) if you want only the required ones.
+
+Not affiliated with or endorsed by the College Board. AP is a trademark of the College Board.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE). The whole app is the single file `index.html`.
