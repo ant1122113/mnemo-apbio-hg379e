@@ -1,4 +1,6 @@
 {
+  "id": "./",
+  "lang": "en",
   "name": "Mnemo — AP Biology flashcards",
   "short_name": "Mnemo",
   "description": "Anki-style spaced repetition for AP Biology Units 1, 2, 3, 7 and 8.",

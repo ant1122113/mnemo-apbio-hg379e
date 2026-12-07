@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-rcOwLeZ3VDMek3tbaJ9lwoNaabCQjStGDd75mA/WUVs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mnemo</title>
 <!-- installable on phones (Add to Home Screen); unlisted: not indexed by search engines -->
@@ -749,18 +751,37 @@ renderers.decks = function () {
 };
 // ---------- install on phone ----------
 const IS_STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
-const IS_ANDROID = /Android/.test(navigator.userAgent);
-let installPrompt = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; if (current === 'decks') renderers.decks(); });
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+// iPadOS reports itself as a Mac, so also treat a touch-screen "Mac" as iOS
+const IS_IOS = !IS_ANDROID && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
+// The automatic "install this app" dialog is the open-source <pwa-install> component
+// (github.com/khmyznikov/pwa-install, MIT), stored inside this site — nothing is loaded
+// from other servers. It only reads this site's manifest.webmanifest.
+const IS_WEB = !NATIVE && /^https?:$/.test(location.protocol);
+function installer() { return document.querySelector('pwa-install'); }
+function loadInstaller() {
+  if (!IS_WEB || IS_STANDALONE || installer()) return;
+  const s = document.createElement('script');
+  s.src = 'vendor/pwa-install-0.7.0.js';
+  s.onload = () => {
+    const el = document.createElement('pwa-install');
+    el.setAttribute('manifest-url', 'manifest.webmanifest');
+    el.setAttribute('use-local-storage', '');
+    el.setAttribute('disable-screenshots', '');
+    el.setAttribute('install-description', 'Install Mnemo to study like an app: it opens from your Home Screen, works offline, and your progress stays on this device.');
+    document.body.append(el);
+  };
+  document.head.append(s);
+}
+function showInstallHelp() { const el = installer(); if (el?.showDialog) el.showDialog(true); else toast('Open this page in Safari (iPhone) or Chrome (Android), then use Share → Add to Home Screen.', 6000); }
 function installHint() {
-  if (NATIVE || IS_STANDALONE || !(IS_IOS || IS_ANDROID) || localStorage.getItem('mnemo:hideInstall')) return null;
+  if (!IS_WEB || IS_STANDALONE || localStorage.getItem('mnemo:hideInstall')) return null;
   const close = h('button', { class: 'icon-btn', title: 'Hide', onclick: () => { localStorage.setItem('mnemo:hideInstall', '1'); renderers.decks(); } }, '✕');
-  let how;
-  if (installPrompt) how = h('span', {}, h('button', { class: 'btn small', onclick: async () => { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; renderers.decks(); } }, 'Install Mnemo'), ' to put it on your Home Screen.');
-  else if (IS_IOS) how = h('span', {}, h('b', {}, 'Install on iPhone: '), 'open this page in ', h('b', {}, 'Safari'), ' (if you came from Gmail, tap the Safari icon first), then tap ', h('b', {}, 'Share'), ' (the square with the up-arrow) → ', h('b', {}, 'Add to Home Screen'), '.');
-  else how = h('span', {}, h('b', {}, 'Install on Android: '), 'open this page in ', h('b', {}, 'Chrome'), ', tap ', h('b', {}, '⋮ → Add to Home screen / Install app'), '.');
-  return h('div', { class: 'install-hint' }, h('div', {}, how, h('br'), 'Then always study from the Home Screen icon — that\'s where your progress is saved. It works offline too.'), close);
+  const lines = [h('b', {}, 'Install Mnemo as an app'), ' — ', h('a', { onclick: showInstallHelp }, 'show me how'), '.'];
+  if (IS_IOS) lines.push(h('br'), 'On iPhone it must be ', h('b', {}, 'Safari'), '. Opened from Gmail or Google Chat? Tap the ', h('b', {}, 'compass / "Open in Safari"'), ' button first, then ', h('b', {}, 'Share → Add to Home Screen'), '.');
+  else if (IS_ANDROID) lines.push(h('br'), 'Opened from Gmail or Google Chat? Tap ', h('b', {}, '⋮ → Open in Chrome'), ' first, then ', h('b', {}, '⋮ → Install app'), '.');
+  lines.push(h('br'), 'Your progress is saved only on this device, in the installed app.');
+  return h('div', { class: 'install-hint' }, h('div', {}, lines), close);
 }
 
 function deckMenu(e, d) {
@@ -1641,6 +1662,10 @@ renderers.settings = async function () {
       row('New/review order', null, sel('mixOrder', [['mix', 'Mix with reviews'], ['newFirst', 'Show before reviews'], ['revFirst', 'Show after reviews']])),
       row('Show next review time above answer buttons', null, chk('showIntervals')),
       row('Type-in answers are case sensitive', null, chk('typeAnsCase'))),
+    IS_WEB && !IS_STANDALONE ? h('div', { class: 'set-sec' }, h('h3', {}, 'Install'),
+      row('Install Mnemo as an app', 'Home Screen on phones, Dock/Start menu on computers', h('button', { class: 'btn small', onclick: showInstallHelp }, 'Show me how'))) : null,
+    h('div', { class: 'set-sec' }, h('h3', {}, 'Privacy'),
+      h('p', { class: 'small muted', style: 'margin:6px 0' }, 'Everything you do in Mnemo stays on this device. It has no accounts, no tracking and no analytics, and it never sends your cards or progress anywhere. The only time data leaves is when you use Export yourself.')),
     h('div', { class: 'set-sec' }, h('h3', {}, 'Backups'),
       NATIVE ? row('Where your data is saved', window.__MNEMO_DATA_DIR__ || '', h('button', { class: 'btn small', onclick: () => window.webkit.messageHandlers.mnemo.postMessage({ op: 'reveal' }) }, 'Show in Finder')) : null,
       row('Export collection', 'Save everything to a file', h('button', { class: 'btn small', onclick: exportBackup }, 'Export')),
@@ -2319,6 +2344,7 @@ async function boot() {
   navigator.storage?.persist?.();
   // offline support when served from a website
   if (!NATIVE && /^https?:$/.test(location.protocol) && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  loadInstaller();
   show('decks');
   maybeSnapshot();
 }

@@ -27,6 +27,14 @@ It works offline once installed.
 - To move to another device: **Settings → Export**, then **Settings → Import** on the other one.
 - Deleting the Home Screen app or clearing the browser's website data deletes your progress — export first.
 
+## Privacy
+
+- No accounts, no tracking, no analytics, no ads, no cookies.
+- Your cards and progress are stored **only on your device** (browser storage). The app never uploads them — there is no server to upload to; this is a static website.
+- The page is locked down with a Content‑Security‑Policy that only lets it talk to its own site, so it *cannot* send data anywhere else, even by accident. All code (including the install helper) is served from this site — nothing is loaded from Google, CDNs or other third parties.
+- Whoever published the link can't see who opened it or what anyone studied. GitHub (which hosts the site) receives normal web‑server data such as your IP address when the page loads, like any website; see GitHub's privacy statement.
+- Exporting is the only way data leaves your device, and only when you choose to.
+
 ## How it schedules
 
 - About 89 new cards a day so every card is introduced by **12 Dec**; 13–14 Dec are review‑only.
@@ -41,4 +49,5 @@ Not affiliated with or endorsed by the College Board. AP is a trademark of the C
 
 ## Licence
 
-MIT — see [LICENSE](LICENSE). The whole app is the single file `index.html`.
+MIT — see [LICENSE](LICENSE). The app is the single file `index.html`.
+The install dialog is [pwa-install](https://github.com/khmyznikov/pwa-install) v0.7.0 by Gleb Khmyznikov (MIT, see `vendor/pwa-install-LICENSE.txt`), stored in `vendor/` so no third‑party server is contacted.
