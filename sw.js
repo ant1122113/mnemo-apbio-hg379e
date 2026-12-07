@@ -1,5 +1,5 @@
 // Offline support. Network first (so updates arrive), cached copy when offline.
-const CACHE = 'mnemo-ae371c16fe';
+const CACHE = 'mnemo-c8dff5b7c3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './vendor/pwa-install-0.7.0.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

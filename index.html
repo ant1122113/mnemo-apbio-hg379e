@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-asi2Rt7DhRydWTlx/HYcQZK7sbdWb6uigHwydmYemJU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fimqi5LiB515YpbIFCTElhovgIRgF73ztt3w+4OdKkg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mnemo</title>
@@ -246,6 +246,7 @@ button,a,.card{touch-action:manipulation}
 
 <script>
 'use strict';
+if (window.top !== window.self) { document.documentElement.innerHTML = ''; throw new Error('Mnemo must be opened directly, not inside another page.'); }
 /* =====================================================================
    Mnemo — a local, offline flashcard app modelled on Anki.
    Scheduling: FSRS-6 (the algorithm Anki uses since 25.07) with Anki-style
@@ -280,16 +281,24 @@ const uid = () => Date.now().toString(36) + (_uidN++ % 1296).toString(36).padSta
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const trim1 = x => (Math.round(x * 10) / 10).toString();
 
+// Card HTML cleaner: strict allow-list. Only basic formatting and embedded images survive;
+// every attribute except a safe image src is removed. Elements that parse differently when
+// re-inserted (noscript, svg, math, style, template, textarea…) are dropped entirely, so the
+// cleaned string can't "mutate" into something else later.
+const SAFE_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'SUB', 'SUP', 'BR', 'P', 'DIV', 'SPAN', 'UL', 'OL', 'LI', 'HR', 'CODE', 'PRE', 'SMALL', 'IMG',
+  'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH', 'H1', 'H2', 'H3', 'H4', 'BLOCKQUOTE']);
+const DROP_TAGS = 'script,style,noscript,template,svg,math,iframe,frame,frameset,object,embed,applet,link,meta,base,form,input,textarea,select,option,button,title,xmp,noembed,noframes,plaintext,audio,video,source,track,canvas,portal,dialog,slot';
+const SAFE_IMG = /^data:image\/(png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i;
 function sanitize(html) {
   const t = document.createElement('template');
-  t.innerHTML = html || '';
-  t.content.querySelectorAll('script,style,iframe,object,embed,link,meta,base,form').forEach(n => n.remove());
-  t.content.querySelectorAll('*').forEach(el => {
-    for (const a of [...el.attributes]) {
-      const n = a.name.toLowerCase();
-      if (n.startsWith('on') || ((n === 'href' || n === 'src' || n === 'xlink:href') && /^\s*javascript:/i.test(a.value))) el.removeAttribute(a.name);
-    }
-  });
+  t.innerHTML = String(html ?? '');
+  t.content.querySelectorAll(DROP_TAGS).forEach(n => n.remove());
+  for (const el of [...t.content.querySelectorAll('*')]) {
+    if (!SAFE_TAGS.has(el.tagName)) { el.replaceWith(...el.childNodes); continue; }   // unknown tag: keep its text
+    const src = el.tagName === 'IMG' ? el.getAttribute('src') : null;
+    for (const a of [...el.attributes]) el.removeAttribute(a.name);
+    if (el.tagName === 'IMG') { if (src && SAFE_IMG.test(src)) el.setAttribute('src', src); else el.remove(); }
+  }
   return t.innerHTML;
 }
 function stripHtml(html) {
@@ -366,15 +375,79 @@ function defaultConfig() {
     currentDeck: null, lastSnapDay: 0, nextPos: 1, typeAnsCase: false, lastType: 'basic', lastAddDeck: null, lastTags: [], apbioSeeded: 0 };
 }
 function freshState() { return { version: 2, decks: {}, presets: { default: defaultPreset() }, notes: {}, cards: {}, revlog: [], config: defaultConfig() }; }
+// ---------- validation of loaded/imported data ----------
+// Everything read from storage or from an imported file is rebuilt with the expected types,
+// so a crafted backup can't put HTML or unexpected values where numbers/ids belong.
+const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
+const num = (x, d = 0) => (typeof x === 'number' && Number.isFinite(x)) ? x : (typeof x === 'string' && x.trim() !== '' && Number.isFinite(+x)) ? +x : d;
+const int = (x, d = 0, lo = -Infinity, hi = Infinity) => clamp(Math.trunc(num(x, d)), lo, hi);
+const str = (x, d = '') => typeof x === 'string' ? x : d;
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const okId = x => typeof x === 'string' && ID_RE.test(x);
+function normalizeCard(c) {
+  const out = { id: str(c.id), noteId: str(c.noteId), deckId: str(c.deckId), ord: int(c.ord, 0, 0, 999), type: int(c.type, 0, 0, 3), queue: int(c.queue, 0, -2, 3),
+    due: num(c.due), ivl: num(c.ivl), ease: num(c.ease), reps: int(c.reps, 0, 0), lapses: int(c.lapses, 0, 0), left: int(c.left, 0, 0, 99), flag: int(c.flag, 0, 0, 4),
+    pos: num(c.pos), rnd: num(c.rnd, Math.random()), created: num(c.created, Date.now()) };
+  if (c.stab != null && Number.isFinite(+c.stab)) { out.stab = clamp(+c.stab, 0.001, 36500); out.diff = clamp(num(c.diff, 5), 1, 10); out.lastDay = int(c.lastDay, 0); }
+  if (c.buriedDay != null) out.buriedDay = int(c.buriedDay, 0);
+  return out;
+}
+function normalizeNote(n) {
+  const type = NOTE_TYPES[n.type] ? n.type : 'basic';
+  const fields = {}; for (const name of NOTE_TYPES[type].fields) { const k = name.toLowerCase(); fields[k] = str(isObj(n.fields) ? n.fields[k] : '').slice(0, 2000000); }
+  const tags = Array.isArray(n.tags) ? [...new Set(n.tags.filter(t => typeof t === 'string').map(t => t.replace(/[\s<>"'&]/g, '').slice(0, 80)).filter(Boolean))].slice(0, 50) : [];
+  return { id: str(n.id), type, fields, tags, deckId: str(n.deckId), created: num(n.created, Date.now()), mod: num(n.mod, Date.now()) };
+}
+function normalizePreset(id, p) {
+  const d = defaultPreset(id, str(p.name, 'Preset').slice(0, 80)), out = { ...d };
+  for (const k of Object.keys(d)) {
+    if (k === 'id' || k === 'name') continue;
+    const v = p[k], dv = d[k];
+    if (Array.isArray(dv)) out[k] = Array.isArray(v) ? v.map(x => num(x, NaN)).filter(x => x > 0 && x < 525600).slice(0, 20) : dv;
+    else if (typeof dv === 'number') out[k] = num(v, dv);
+    else if (typeof dv === 'boolean') out[k] = typeof v === 'boolean' ? v : dv;
+    else out[k] = typeof v === 'string' ? v : dv;
+  }
+  if (!['fsrs', 'sm2'].includes(out.scheduler)) out.scheduler = 'fsrs';
+  if (!['added', 'random'].includes(out.newOrder)) out.newOrder = 'added';
+  if (!['tag', 'suspend'].includes(out.leechAction)) out.leechAction = 'tag';
+  if (out.examDate && dateStrToDay(out.examDate) == null) out.examDate = '';
+  out.desiredRetention = clamp(out.desiredRetention, 0.7, 0.99); out.examRetention = clamp(out.examRetention, 0.5, 0.99);
+  return out;
+}
 function migrate(st) {
-  st.config = { ...defaultConfig(), ...(st.config || {}) };
-  st.presets = st.presets || {};
-  if (!st.presets.default) st.presets.default = defaultPreset();
-  for (const k in st.presets) st.presets[k] = { ...defaultPreset(k, st.presets[k].name), ...st.presets[k] };
-  st.decks = st.decks || {}; st.notes = st.notes || {}; st.cards = st.cards || {}; st.revlog = st.revlog || [];
-  for (const d of Object.values(st.decks)) { d.today = d.today || { day: 0, new: 0, rev: 0 }; if (!st.presets[d.presetId]) d.presetId = 'default'; }
-  st.version = 2;
-  return st;
+  st = isObj(st) ? st : {};
+  const dc = defaultConfig(), cfgIn = isObj(st.config) ? st.config : {}, config = { ...dc };
+  for (const k of Object.keys(dc)) {
+    const v = cfgIn[k], dv = dc[k];
+    if (Array.isArray(dv)) config[k] = Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 50) : dv;
+    else if (typeof dv === 'number') config[k] = num(v, dv);
+    else if (typeof dv === 'boolean') config[k] = typeof v === 'boolean' ? v : dv;
+    else if (dv === null) config[k] = typeof v === 'string' ? v : null;
+    else config[k] = typeof v === 'string' ? v : dv;
+  }
+  if (cfgIn.apbioExam15) config.apbioExam15 = 1;
+  if (!['system', 'light', 'dark'].includes(config.theme)) config.theme = 'system';
+  if (!['mix', 'newFirst', 'revFirst'].includes(config.mixOrder)) config.mixOrder = 'mix';
+  config.dayStartHour = int(config.dayStartHour, 4, 0, 23);
+  const presets = {};
+  for (const [k, p] of Object.entries(isObj(st.presets) ? st.presets : {})) if (okId(k) && isObj(p)) presets[k] = normalizePreset(k, p);
+  if (!presets.default) presets.default = defaultPreset();
+  const decks = {};
+  for (const d of Object.values(isObj(st.decks) ? st.decks : {})) {
+    if (!isObj(d) || !okId(d.id) || typeof d.name !== 'string' || !d.name.trim()) continue;
+    const t = isObj(d.today) ? d.today : {};
+    decks[d.id] = { id: d.id, name: d.name.replace(/[\u0000-\u001f<>]/g, '').slice(0, 200), presetId: presets[d.presetId] ? d.presetId : 'default',
+      desc: sanitize(str(d.desc)).slice(0, 20000), today: { day: int(t.day), new: int(t.new), rev: int(t.rev) }, collapsed: d.collapsed === true };
+  }
+  const notes = {};
+  for (const n of Object.values(isObj(st.notes) ? st.notes : {})) if (isObj(n) && okId(n.id)) notes[n.id] = normalizeNote(n);
+  const cards = {};
+  for (const c of Object.values(isObj(st.cards) ? st.cards : {})) if (isObj(c) && okId(c.id) && notes[c.noteId] && decks[c.deckId]) cards[c.id] = normalizeCard(c);
+  const revlog = (Array.isArray(st.revlog) ? st.revlog : []).filter(r => isObj(r) && typeof r.cid === 'string').map(r => ({
+    id: num(r.id), cid: r.cid, ease: int(r.ease, 3, 1, 4), ivl: num(r.ivl), lastIvl: num(r.lastIvl), factor: num(r.factor), s: r.s == null ? undefined : num(r.s), d: r.d == null ? undefined : num(r.d),
+    time: clamp(num(r.time), 0, 3600000), type: int(r.type, 0, 0, 3) })).sort((a, b) => a.id - b.id);
+  return { version: 2, decks, presets, notes, cards, revlog, config };
 }
 
 // ---------- time ----------
@@ -426,7 +499,8 @@ function currentDeckId() {
 }
 
 // ---------- notes & cards ----------
-const CLOZE_RE = /\{\{c(\d+)::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g;
+// cloze content may not contain the start of another cloze, so unterminated "{{c1::" spam stays linear-time
+const CLOZE_RE = /\{\{c(\d+)::((?:(?!\{\{c\d)[\s\S])*?)(?:::((?:(?!\{\{c\d)[\s\S])*?))?\}\}/g;
 function clozeNums(text) { const s = new Set(); for (const m of String(text || '').matchAll(CLOZE_RE)) s.add(+m[1]); return s; }
 function renderCloze(text, n, reveal) {
   return String(text || '').replace(CLOZE_RE, (m, num, content, hint) => {
@@ -476,18 +550,21 @@ function frontBack(c) {
   if (n.type === 'reversed' && c.ord === 1) return [f.back || '', f.front || ''];
   return [f.front || '', f.back || ''];
 }
+// User content is cleaned field by field; the app's own wrappers (cloze span, answer line,
+// type-in box) are added afterwards, so they never pass through user-controlled HTML.
 function renderCard(c) {
   const n = S.notes[c.noteId], f = n.fields;
   let q, a;
   if (n.type === 'cloze') {
-    q = renderCloze(f.text, c.ord + 1, false);
-    a = renderCloze(f.text, c.ord + 1, true) + (f.extra ? `<div class="extra">${f.extra}</div>` : '');
+    const text = sanitize(f.text), extra = sanitize(f.extra);
+    q = renderCloze(text, c.ord + 1, false);
+    a = renderCloze(text, c.ord + 1, true) + (extra ? `<div class="extra">${extra}</div>` : '');
   } else {
-    const [front, back] = frontBack(c);
+    const [front, back] = frontBack(c).map(sanitize);
     q = front + (n.type === 'typein' ? '<div><input id="typeans" autocomplete="off" spellcheck="false"></div>' : '');
     a = front + '<hr id="answer">' + (n.type === 'typein' ? '<div class="typediff" id="typediff"></div>' : '') + back;
   }
-  return { q: sanitize(q), a: sanitize(a) };
+  return { q, a };
 }
 
 /* =====================================================================
@@ -1183,10 +1260,10 @@ function customStudy(deckId) {
 let lastEditor = null;
 async function imageToDataURL(file) {
   const raw = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
-  if (/gif|svg/.test(file.type) || !window.createImageBitmap) return raw;
+  if (/svg/.test(file.type)) { toast('SVG images are not supported, use PNG or JPG.'); throw new Error('svg'); }
+  if (!window.createImageBitmap) return raw;
   try {
     const bmp = await createImageBitmap(file), sc = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
-    if (sc === 1 && file.size < 400000) return raw;
     const cv = h('canvas'); cv.width = Math.round(bmp.width * sc); cv.height = Math.round(bmp.height * sc);
     cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
     return cv.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.85);
@@ -1390,7 +1467,7 @@ function drawTable() {
   rows.forEach((c, i) => {
     const n = S.notes[c.noteId];
     const cls = [browse.selected.has(c.id) ? 'sel' : '', c.queue === -1 ? 'susp' : '', c.flag ? 'f' + c.flag : ''].join(' ');
-    html += `<tr data-i="${i}" class="${cls}"><td>${esc(notePlain(n).first.slice(0, 90))}</td><td>${esc(S.decks[c.deckId]?.name || '?')}</td><td>${esc(dueText(c))}</td><td>${c.type === 2 || c.type === 3 ? fmtDays(c.ivl) : ''}</td><td>${diffPct(c)}</td><td>${c.lapses}</td><td>${c.reps}</td><td>${esc(n.tags.join(' '))}</td></tr>`;
+    html += `<tr data-i="${i}" class="${esc(cls)}"><td>${esc(notePlain(n).first.slice(0, 90))}</td><td>${esc(S.decks[c.deckId]?.name || '?')}</td><td>${esc(dueText(c))}</td><td>${c.type === 2 || c.type === 3 ? fmtDays(c.ivl) : ''}</td><td>${esc(diffPct(c))}</td><td>${esc(c.lapses)}</td><td>${esc(c.reps)}</td><td>${esc(n.tags.join(' '))}</td></tr>`;
   });
   html += '</tbody></table>';
   wrap.innerHTML = browse.rows.length ? html : '<div class="empty">No cards matched.</div>';
@@ -1559,7 +1636,7 @@ function exportDeck(deckId) {
   const d = S.decks[deckId];
   const body = h('div', { class: 'radio-list' },
     h('label', {}, h('input', { type: 'radio', name: 'ex', value: 'mnemo', checked: true }), 'Mnemo deck (.json), without scheduling'),
-    h('label', {}, h('input', { type: 'radio', name: 'ex', value: 'mnemoSched' }), 'Mnemo deck (.json), with scheduling'),
+    h('label', {}, h('input', { type: 'radio', name: 'ex', value: 'mnemoSched' }), 'Mnemo deck (.json), with scheduling (includes your review history and study times)'),
     h('label', {}, h('input', { type: 'radio', name: 'ex', value: 'txt' }), 'Notes in Plain Text (.txt) — can be imported into Anki'));
   modal({ title: 'Export', body, buttons: [{ label: 'Cancel' }, { label: 'Export', kind: 'primary', action: () => {
     const kind = $('input[name=ex]:checked', body).value, ids = new Set(descendants(deckId));
@@ -1607,23 +1684,33 @@ function importFlow() {
   p.click();
 }
 async function importBackup(data) {
-  if (!await confirmDialog(`Replace your collection with this backup (${Object.keys(data.state.cards || {}).length} cards)?`, 'Replace')) return;
+  const n = isObj(data.state) && isObj(data.state.cards) ? Object.keys(data.state.cards).length : 0;
+  if (!n) return toast('That backup file has no cards.');
+  if (!await confirmDialog(`Replace your whole collection with this backup (${n} cards)? Your current cards and progress will be overwritten.`, 'Replace')) return;
   S = migrate(data.state); applyTheme(); await flush(); show('decks');
 }
-function importMnemoDeck(data) {
+async function importMnemoDeck(data) {
+  const list = (Array.isArray(data.notes) ? data.notes : []).filter(isObj);
+  const deckName = str(data.name, 'Imported').replace(/[\u0000-\u001f<>]/g, '').slice(0, 200) || 'Imported';
+  if (!list.length) return toast('That deck file has no cards.');
+  if (!await confirmDialog(`Add ${list.length} note(s) from the deck file "${deckName}" to your collection?`, 'Add')) return;
   const idMap = {}, sched = Array.isArray(data.cards); let notes = 0, cards = 0;
-  for (const n of data.notes || []) {
-    if (!NOTE_TYPES[n.type]) continue;
-    const deckId = ensureDeck(n.deck || data.name || 'Imported');
-    if (sched) { const note = { id: uid(), type: n.type, fields: Object.fromEntries(Object.entries(n.fields).map(([k, v]) => [k, cleanField(v)])), tags: n.tags || [], deckId, created: Date.now(), mod: Date.now() }; S.notes[note.id] = note; idMap[n.id] = note.id; }
-    else cards += addNote(n.type, deckId, n.fields, n.tags || []).cards;
+  const deckFor = name => ensureDeck(str(name, deckName).replace(/[\u0000-\u001f<>]/g, '').slice(0, 200) || deckName);
+  for (const raw of list.slice(0, 20000)) {
+    const n = normalizeNote(raw), deckId = deckFor(raw.deck);
+    if (sched) { const note = { ...n, id: uid(), fields: Object.fromEntries(Object.entries(n.fields).map(([k, v]) => [k, cleanField(v)])), deckId, created: Date.now(), mod: Date.now() }; S.notes[note.id] = note; if (typeof raw.id === 'string') idMap[raw.id] = note.id; }
+    else cards += addNote(n.type, deckId, n.fields, n.tags).cards;
     notes++;
   }
   if (sched) {
     const cMap = {};
-    for (const c of data.cards) { const nid = idMap[c.noteId]; if (!nid) continue; const nc = { ...c, id: uid(), noteId: nid, deckId: ensureDeck(c.deck), pos: S.config.nextPos++ }; delete nc.deck; cMap[c.id] = nc.id; S.cards[nc.id] = nc; cards++; }
-    for (const r of data.revlog || []) if (cMap[r.cid]) S.revlog.push({ ...r, cid: cMap[r.cid] });
-    S.revlog.sort((a, b) => a.id - b.id);
+    for (const raw of data.cards.filter(isObj).slice(0, 60000)) {
+      const nid = idMap[raw.noteId]; if (!nid) continue;
+      const nc = normalizeCard({ ...raw, id: uid(), noteId: nid, deckId: deckFor(raw.deck), pos: S.config.nextPos++ });
+      cMap[raw.id] = nc.id; S.cards[nc.id] = nc; cards++;
+    }
+    const ok = migrate({ revlog: (Array.isArray(data.revlog) ? data.revlog : []).filter(r => isObj(r) && cMap[r.cid]).map(r => ({ ...r, cid: cMap[r.cid] })) }).revlog;
+    S.revlog.push(...ok); S.revlog.sort((a, b) => a.id - b.id);
   }
   save(); show('decks'); toast(`Imported ${notes} notes.`);
 }
