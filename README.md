@@ -39,7 +39,7 @@ It works offline once installed.
 
 ## How it schedules
 
-- New cards are spread so every card is introduced by **12 Dec** (about 90–110 a day depending on when you start; the app shows your number); 13–14 Dec are review‑only.
+- New cards are spread so every card is introduced by **12 Dec** (about 90 a day if you start on 7 Dec, more if you start later; the app shows your exact number); 13–14 Dec are review‑only.
 - Cards you'd likely forget before the exam come back for one more review the day before.
 - Different exam date? Deck ⚙ → **Options → Exam date**.
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Pf71RlgmnJpc9+VWf8ou91V93PL+ipyRcdUX6YTYt9o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-ti+4BT4LvJmK2bIfkMtlnNzJ/AThSTzPM/fYNGoBEQ4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mnemo</title>
@@ -383,7 +383,7 @@ const num = (x, d = 0) => (typeof x === 'number' && Number.isFinite(x)) ? x : (t
 const int = (x, d = 0, lo = -Infinity, hi = Infinity) => clamp(Math.trunc(num(x, d)), lo, hi);
 const str = (x, d = '') => typeof x === 'string' ? x : d;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const okId = x => typeof x === 'string' && ID_RE.test(x);
+const okId = x => typeof x === 'string' && ID_RE.test(x) && !['__proto__', 'constructor', 'prototype'].includes(x);
 function normalizeCard(c) {
   const out = { id: str(c.id), noteId: str(c.noteId), deckId: str(c.deckId), ord: int(c.ord, 0, 0, 999), type: int(c.type, 0, 0, 3), queue: int(c.queue, 0, -2, 3),
     due: num(c.due), ivl: num(c.ivl), ease: num(c.ease), reps: int(c.reps, 0, 0), lapses: int(c.lapses, 0, 0), left: int(c.left, 0, 0, 99), flag: int(c.flag, 0, 0, 4),
@@ -444,7 +444,7 @@ function migrate(st) {
   for (const n of Object.values(isObj(st.notes) ? st.notes : {})) if (isObj(n) && okId(n.id)) notes[n.id] = normalizeNote(n);
   const cards = {};
   for (const c of Object.values(isObj(st.cards) ? st.cards : {})) if (isObj(c) && okId(c.id) && notes[c.noteId] && decks[c.deckId]) cards[c.id] = normalizeCard(c);
-  const revlog = (Array.isArray(st.revlog) ? st.revlog : []).filter(r => isObj(r) && typeof r.cid === 'string').map(r => ({
+  const revlog = (Array.isArray(st.revlog) ? st.revlog : []).filter(r => isObj(r) && typeof r.cid === 'string' && (st.cards == null || cards[r.cid])).map(r => ({
     id: num(r.id), cid: r.cid, ease: int(r.ease, 3, 1, 4), ivl: num(r.ivl), lastIvl: num(r.lastIvl), factor: num(r.factor), s: r.s == null ? undefined : num(r.s), d: r.d == null ? undefined : num(r.d),
     time: clamp(num(r.time), 0, 3600000), type: int(r.type, 0, 0, 3) })).sort((a, b) => a.id - b.id);
   return { version: 2, decks, presets, notes, cards, revlog, config };
@@ -858,7 +858,7 @@ function loadInstaller() {
   document.head.append(s);
   // first visit: show the steps automatically (Chromium gets the component's real Install dialog instead, if offered)
   if (!localStorage.getItem('mnemo:stepsShown') && (IS_PHONE || IS_MAC_SAFARI)) setTimeout(() => {
-    if (installer()?.isInstallAvailable && !IS_IOS) return;
+    if (canOneTap()) return;   // a real one-tap install is offered instead (never on iPhone/iPad/Mac Safari)
     if ($('.modal-back') || current === 'study') return;
     localStorage.setItem('mnemo:stepsShown', '1'); showSteps();
   }, IS_IOS || IS_MAC_SAFARI ? 600 : 3000);
@@ -870,6 +870,8 @@ const IS_MAC = !IS_IOS && /Macintosh/.test(UA);
 const IS_MAC_SAFARI = IS_MAC && /Safari/.test(UA) && !/Chrome|Chromium|Edg|Firefox/.test(UA);
 const IS_PHONE = IS_IOS || IS_ANDROID;
 const IS_CROS = /CrOS/.test(UA);
+const IS_IPAD = IS_IOS && !/iPhone|iPod/.test(UA);
+const WHERE = IS_IPAD ? 'top of the screen' : 'bottom right';
 // iPhone/iPad Home Screen apps and Mac Safari Dock apps keep their own storage, separate from the browser tab
 const SEPARATE_STORAGE = IS_IOS || IS_MAC_SAFARI;
 const OPENS_FROM = IS_PHONE ? 'your Home Screen' : IS_MAC ? 'your Dock' : IS_CROS ? 'your Launcher (pin it to the shelf)' : 'your Start menu or taskbar';
@@ -881,8 +883,8 @@ function installSteps() {
     ['Scroll down → ', B('Add to Home Screen'), '.'],
     ['Tap ', B('Add'), '. Then open Mnemo from the new icon.']];
   if (IS_IOS) return [
-    [B('Opened from Google Chat or Gmail?'), ' Tap the ', B('compass icon'), ' (bottom right) so it opens in real Safari.'],
-    ['Tap ', B('•••'), ' (bottom right) → ', B('Share'), '. (Older iPhones: the Share square with ↑.)'],
+    [B('Opened from Google Chat or Gmail?'), ' Tap the ', B('compass icon'), ` (${WHERE}) so it opens in real Safari.`],
+    ['Tap ', B('•••'), ` (${WHERE}) → `, B('Share'), '. (If you see the Share square with ↑, tap that.)'],
     ['Tap ', B('View More'), ' (or scroll down) → ', B('Add to Home Screen'), '.'],
     ['Keep ', B('Open as Web App'), ' switched on → ', B('Add'), '. Then open Mnemo from the new icon.'],
     ['No "Add to Home Screen" anywhere? You are still inside Chat/Gmail: go back to step 1.']];
@@ -898,7 +900,7 @@ function installSteps() {
     ['Click ', B('File → Add to Dock…'), ' in the menu bar.'],
     ['Click ', B('Add'), '. Then open Mnemo from your Dock.']];
   return [
-    ['Click the ', B('install icon'), ' at the right end of the address bar (Edge: ', B('··· → Apps → Install this site as an app'), '; Chrome: ', B('⋮ → Cast, save and share → Install page as app'), ').'],
+    ['Click the ', B('install icon'), ' at the right end of the address bar (Edge: ', B('··· → Apps → Install this site as an app'), '; Chrome: ', B('⋮ → Cast, save, and share → Install page as app'), ').'],
     ['Open Mnemo from ', OPENS_FROM, '.'],
     [B('School computer that blocks installing?'), ' Just bookmark this page (Ctrl+D). It works the same and keeps your progress.'],
     [B('Shared or school computer that wipes data when you sign out?'), ' Use ', B('Settings → Export'), ' every few days, or study on your phone instead.']];
