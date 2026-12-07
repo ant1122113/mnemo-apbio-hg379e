@@ -12,20 +12,21 @@ An Anki-style flashcard app with **530 cards** for AP Biology **Units 1, 2, 3, 7
 
 ## Use it
 
-Open the link you were sent. Nothing to sign up for, no account.
+Open **https://mnemo-apbio.github.io/**. No account, nothing to sign up for. **Install it as an app before you start studying** — the page shows numbered steps for your device:
 
-**iPhone:** open the link in **Safari** (from Gmail, tap the Safari icon first) → **Share** → **Add to Home Screen**. Study from the new Mnemo icon.
-**Android:** open the link in **Chrome** → **⋮** → **Install app** / **Add to Home screen**.
-**Computer:** just use the page, or install it from the browser's address bar (Chrome/Edge).
+- **iPhone/iPad:** if it opened inside Google Chat or Gmail, tap the compass icon to open it in Safari (Chrome works too). Then ••• → Share (or the Share square ↑) → View More / scroll → **Add to Home Screen** → keep "Open as Web App" on → Add.
+- **Android:** tap **Install** when Mnemo asks, or Chrome ⋮ → Install app. Samsung Internet: ≡ → Add page to → Home screen.
+- **Computer:** click the install icon in the address bar (Chrome/Edge), or Mac Safari: File → Add to Dock. School computer blocks installing? Just bookmark it — it works the same.
 
 It works offline once installed.
 
 ## Your progress
 
-- Saved **only on your own device**, inside the app. Nothing is uploaded.
-- Progress in the Home Screen app and in the browser are separate — pick one and stick with it.
-- To move to another device: **Settings → Export**, then **Settings → Import** on the other one.
-- Deleting the Home Screen app or clearing the browser's website data deletes your progress — export first.
+- Saved **only on your own device**. Nothing is uploaded.
+- **iPhone/iPad and Mac Safari:** the installed app keeps its own progress, separate from the browser tab — install first, then always study from the app icon.
+- **Chrome/Edge (computers, Chromebook) and Android:** the installed app and the browser share the same progress.
+- No sync between devices — pick **one** device to study on. **Settings → Export** / **Import** copies everything to another device and *replaces* what is there.
+- Clearing website data, deleting the app, or a school computer that wipes data on sign‑out erases progress — use Export as a backup.
 
 ## Privacy
 
@@ -38,7 +39,7 @@ It works offline once installed.
 
 ## How it schedules
 
-- About 89 new cards a day so every card is introduced by **12 Dec**; 13–14 Dec are review‑only.
+- New cards are spread so every card is introduced by **12 Dec** (about 90–110 a day depending on when you start; the app shows your number); 13–14 Dec are review‑only.
 - Cards you'd likely forget before the exam come back for one more review the day before.
 - Different exam date? Deck ⚙ → **Options → Exam date**.
 

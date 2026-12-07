@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fimqi5LiB515YpbIFCTElhovgIRgF73ztt3w+4OdKkg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Pf71RlgmnJpc9+VWf8ou91V93PL+ipyRcdUX6YTYt9o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mnemo</title>
@@ -836,6 +836,9 @@ const IS_IOS = !IS_ANDROID && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (
 // from other servers. It only reads this site's manifest.webmanifest.
 const IS_WEB = !NATIVE && /^https?:$/.test(location.protocol);
 function installer() { return document.querySelector('pwa-install'); }
+// The bundled <pwa-install> component is only used where it can really install with one tap
+// (Chrome/Edge/Samsung when the browser offers it). Everywhere else Mnemo shows its own numbered
+// steps, automatically on the first visit, with the same wording as the box on the page.
 function loadInstaller() {
   if (!IS_WEB || IS_STANDALONE || installer()) return;
   const s = document.createElement('script');
@@ -845,10 +848,20 @@ function loadInstaller() {
     el.setAttribute('manifest-url', 'manifest.webmanifest');
     el.setAttribute('use-local-storage', '');
     el.setAttribute('disable-screenshots', '');
+    el.setAttribute('manual-apple', '');               // Apple: our own steps instead of the component's
+    el.setAttribute('disable-android-fallback', '');   // no generic "open your browser menu" sheet
     el.setAttribute('install-description', `Install Mnemo to study like an app: it opens from ${OPENS_FROM}, works offline, and your progress stays on this device.`);
+    el.addEventListener('pwa-install-available-event', () => { if (current === 'decks') renderers.decks(); });
+    el.addEventListener('pwa-install-fail-event', () => { toast('Your browser did not allow installing (often blocked on school computers). Bookmark this page instead, it works the same.', 7000); });
     document.body.append(el);
   };
   document.head.append(s);
+  // first visit: show the steps automatically (Chromium gets the component's real Install dialog instead, if offered)
+  if (!localStorage.getItem('mnemo:stepsShown') && (IS_PHONE || IS_MAC_SAFARI)) setTimeout(() => {
+    if (installer()?.isInstallAvailable && !IS_IOS) return;
+    if ($('.modal-back') || current === 'study') return;
+    localStorage.setItem('mnemo:stepsShown', '1'); showSteps();
+  }, IS_IOS || IS_MAC_SAFARI ? 600 : 3000);
 }
 const UA = navigator.userAgent;
 const IS_SAMSUNG = /SamsungBrowser/i.test(UA);
@@ -856,29 +869,51 @@ const IS_CHROME_IOS = IS_IOS && /CriOS/.test(UA);
 const IS_MAC = !IS_IOS && /Macintosh/.test(UA);
 const IS_MAC_SAFARI = IS_MAC && /Safari/.test(UA) && !/Chrome|Chromium|Edg|Firefox/.test(UA);
 const IS_PHONE = IS_IOS || IS_ANDROID;
+const IS_CROS = /CrOS/.test(UA);
 // iPhone/iPad Home Screen apps and Mac Safari Dock apps keep their own storage, separate from the browser tab
 const SEPARATE_STORAGE = IS_IOS || IS_MAC_SAFARI;
-const OPENS_FROM = IS_PHONE ? 'your Home Screen' : IS_MAC ? 'your Dock' : 'your Start menu or taskbar';
-function showInstallHelp() {
-  const el = installer(); if (el?.showDialog) return el.showDialog(true);
-  toast(IS_IOS ? 'Tap Share (square with ↑) → scroll down → Add to Home Screen → Add.' : IS_SAMSUNG ? 'Tap ≡ (bottom bar) → Add page to → Home screen.' : IS_ANDROID ? 'Tap ⋮ → Install app (or Add to home screen).'
-    : IS_MAC_SAFARI ? 'Click File → Add to Dock… → Add.' : 'Click the install icon at the right end of the address bar, or the browser menu → Install.', 7000);
+const OPENS_FROM = IS_PHONE ? 'your Home Screen' : IS_MAC ? 'your Dock' : IS_CROS ? 'your Launcher (pin it to the shelf)' : 'your Start menu or taskbar';
+const canOneTap = () => !IS_IOS && !IS_MAC_SAFARI && !!installer()?.isInstallAvailable;
+function installSteps() {
+  const B = t => h('b', {}, t);
+  if (IS_CHROME_IOS) return [
+    ['Tap ', B('Share'), ' (square with ↑, top right).'],
+    ['Scroll down → ', B('Add to Home Screen'), '.'],
+    ['Tap ', B('Add'), '. Then open Mnemo from the new icon.']];
+  if (IS_IOS) return [
+    [B('Opened from Google Chat or Gmail?'), ' Tap the ', B('compass icon'), ' (bottom right) so it opens in real Safari.'],
+    ['Tap ', B('•••'), ' (bottom right) → ', B('Share'), '. (Older iPhones: the Share square with ↑.)'],
+    ['Tap ', B('View More'), ' (or scroll down) → ', B('Add to Home Screen'), '.'],
+    ['Keep ', B('Open as Web App'), ' switched on → ', B('Add'), '. Then open Mnemo from the new icon.'],
+    ['No "Add to Home Screen" anywhere? You are still inside Chat/Gmail: go back to step 1.']];
+  if (IS_SAMSUNG) return [
+    [B('Opened inside Google Chat?'), ' Tap ', B('⋮ → Open in Samsung Internet'), ' first.'],
+    ['Tap ', B('≡'), ' (bottom bar) → ', B('Add page to'), ' → ', B('Home screen'), '.'],
+    ['Open Mnemo from the new icon (it may be in your apps list).']];
+  if (IS_ANDROID) return [
+    [B('Opened inside Gmail or Google Chat?'), ' Tap ', B('⋮ → Open in Chrome'), ' first.'],
+    ['Tap ', B('⋮'), ' → ', B('Install app'), ' (or ', B('Add to home screen'), ') → ', B('Install'), '.'],
+    ['Open Mnemo from the new icon (it may be in your apps list).']];
+  if (IS_MAC_SAFARI) return [
+    ['Click ', B('File → Add to Dock…'), ' in the menu bar.'],
+    ['Click ', B('Add'), '. Then open Mnemo from your Dock.']];
+  return [
+    ['Click the ', B('install icon'), ' at the right end of the address bar (Edge: ', B('··· → Apps → Install this site as an app'), '; Chrome: ', B('⋮ → Cast, save and share → Install page as app'), ').'],
+    ['Open Mnemo from ', OPENS_FROM, '.'],
+    [B('School computer that blocks installing?'), ' Just bookmark this page (Ctrl+D). It works the same and keeps your progress.'],
+    [B('Shared or school computer that wipes data when you sign out?'), ' Use ', B('Settings → Export'), ' every few days, or study on your phone instead.']];
 }
+const storageLine = () => SEPARATE_STORAGE
+  ? h('span', {}, h('b', {}, 'Important:'), ' the app keeps its own progress, separate from this browser tab. Install first, then always study from the app icon.')
+  : h('span', {}, 'Your progress is saved in this browser on this device, and the installed app shares it. It never leaves your device.');
+function stepsList() { return h('ol', { style: 'margin:6px 0 6px 18px;padding:0' }, installSteps().map(parts => h('li', { style: 'margin:3px 0' }, parts))); }
+function showSteps() { modal({ title: 'Install Mnemo as an app', body: h('div', {}, stepsList(), h('p', { class: 'small muted' }, storageLine())), buttons: [{ label: 'OK', kind: 'primary' }] }); }
+function showInstallHelp() { const el = installer(); if (canOneTap() && el?.showDialog) el.showDialog(true); else showSteps(); }
 function installHint() {
   if (!IS_WEB || IS_STANDALONE || localStorage.getItem('mnemo:hideInstall')) return null;
   const close = h('button', { class: 'icon-btn', title: 'Hide', onclick: () => { localStorage.setItem('mnemo:hideInstall', '1'); renderers.decks(); } }, '✕');
-  const B = t => h('b', {}, t);
-  const lines = [h('div', { class: 'row', style: 'margin-bottom:4px' }, B('Get Mnemo as an app'), h('button', { class: 'btn small primary', onclick: showInstallHelp }, 'Install'))];
-  if (IS_CHROME_IOS) lines.push('In Chrome: tap ', B('Share'), ' (square with ↑, top right) → scroll down → ', B('Add to Home Screen'), ' → ', B('Add'), '.');
-  else if (IS_IOS) lines.push('Use Safari or Chrome, not inside the Gmail or Chat app (tap the ', B('compass / "Open in Safari"'), ' button first). Then tap ', B('Share'), ' (square with ↑) → scroll down → ', B('Add to Home Screen'), ' → ', B('Add'), '.');
-  else if (IS_SAMSUNG) lines.push('Opened inside Google Chat? First tap ', B('⋮ → Open in Samsung Internet'), '. Then tap ', B('Install'), ' (or ', B('≡ → Add page to → Home screen'), '). The icon may be in your apps list.');
-  else if (IS_ANDROID) lines.push('Opened inside Gmail or Google Chat? First tap ', B('⋮ → Open in Chrome'), '. Then tap ', B('Install'), ' (or ', B('⋮ → Install app / Add to home screen'), '). The icon may be in your apps list.');
-  else if (IS_MAC_SAFARI) lines.push('In Safari: click ', B('File → Add to Dock…'), ' → ', B('Add'), '. Then open Mnemo from your Dock.');
-  else lines.push('Click ', B('Install'), ' or the install icon at the right end of the address bar. School computer that blocks it? Bookmark this page instead, it works the same in the browser.');
-  lines.push(h('br'), SEPARATE_STORAGE
-    ? h('span', {}, B('Important:'), ' the app keeps its own progress, separate from this browser tab. Install first, then always study from the app icon.')
-    : 'Your progress is saved in this browser on this device, and the installed app shares it. It never leaves your device.');
-  return h('div', { class: 'install-hint' }, h('div', {}, lines), close);
+  const head = h('div', { class: 'row' }, h('b', {}, 'Get Mnemo as an app'), canOneTap() ? h('button', { class: 'btn small primary', onclick: showInstallHelp }, 'Install') : null);
+  return h('div', { class: 'install-hint' }, h('div', {}, head, stepsList(), storageLine()), close);
 }
 
 function deckMenu(e, d) {
@@ -997,7 +1032,7 @@ renderers.overview = function () {
     examNote));
   setBottom(h('button', { class: 'btn', onclick: () => deckOptions(id) }, 'Options'),
     h('button', { class: 'btn', onclick: () => customStudy(id) }, 'Custom Study'),
-    h('button', { class: 'btn', onclick: async () => { const t = await promptDialog('Description', 'Deck description:', stripHtml(d.desc || '')); if (t !== null) { d.desc = esc(t); save(); renderers.overview(); } } }, 'Description'));
+    h('button', { class: 'btn', onclick: async () => { const t = await promptDialog('Description', 'Deck description:', stripHtml(d.desc || '')); if (t !== null) { d.desc = esc(t); save(); renderers.overview(); } } }, 'Edit Description'));
   setTimeout(() => $('#studyNow')?.focus(), 0);
 };
 
@@ -1775,7 +1810,7 @@ renderers.settings = async function () {
       row('Show next review time above answer buttons', null, chk('showIntervals')),
       row('Type-in answers are case sensitive', null, chk('typeAnsCase'))),
     IS_WEB && !IS_STANDALONE ? h('div', { class: 'set-sec' }, h('h3', {}, 'Install'),
-      row('Install Mnemo as an app', 'Home Screen on phones, Dock/Start menu on computers', h('button', { class: 'btn small', onclick: showInstallHelp }, 'Show me how'))) : null,
+      row('Install Mnemo as an app', `It will open from ${OPENS_FROM}`, h('button', { class: 'btn small', onclick: showInstallHelp }, 'Show me how'))) : null,
     h('div', { class: 'set-sec' }, h('h3', {}, 'Privacy'),
       h('p', { class: 'small muted', style: 'margin:6px 0' }, 'Everything you do in Mnemo stays on this device. It has no accounts, no tracking and no analytics, and it never sends your cards or progress anywhere. The only time data leaves is when you use Export yourself.')),
     h('div', { class: 'set-sec' }, h('h3', {}, 'Backups'),
