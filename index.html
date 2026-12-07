@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-ti+4BT4LvJmK2bIfkMtlnNzJ/AThSTzPM/fYNGoBEQ4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-S08zdB0SQ2TzJL2SBZMys4GurLizV08cAR+PQntEON0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mnemo</title>
@@ -201,7 +201,7 @@ html{-webkit-text-size-adjust:100%}
 button,a,.card{touch-action:manipulation}
 .toolbar-top{padding-top:calc(6px + env(safe-area-inset-top));padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 .bottom-bar{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
-.install-hint{max-width:620px;margin:22px auto 0;padding:10px 12px;border:1px solid var(--border);border-radius:5px;font-size:13px;color:var(--muted);display:flex;gap:10px;align-items:flex-start}
+.install-hint{max-width:620px;margin:0 auto 16px;padding:10px 12px;border:1px solid var(--border);border-radius:5px;font-size:13px;color:var(--muted);display:flex;gap:10px;align-items:flex-start}
 .install-hint b{color:var(--text)}
 @media (max-width:760px){
   main{padding:12px 8px 110px}
@@ -821,9 +821,9 @@ renderers.decks = function () {
   deckList().filter(d => !d.name.includes('::')).forEach(d => addRow(d, 0));
   const logs = logsSince(dayStartTs(dayNum())), time = logs.reduce((s, r) => s + r.time, 0);
   v.append(h('div', { class: 'decks' },
+    installHint(),   // first thing on the screen until the app is installed (or the box is closed)
     h('table', { class: 'decktbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Deck'), h('th', { title: 'New cards that will be introduced today' }, h('span', { class: 'long' }, 'New today'), h('span', { class: 'short', style: 'display:none' }, 'New')), h('th', {}, 'Learn'), h('th', {}, 'Due'), h('th', { class: 'total' }, 'Total'), h('th'))), tbody),
-    h('div', { class: 'studied' }, logs.length ? `Studied ${logs.length} card${logs.length === 1 ? '' : 's'} in ${fmtDur(time)} today (${trim1(time / logs.length / 1000)}s/card)` : 'No cards have been studied today.'),
-    installHint()));
+    h('div', { class: 'studied' }, logs.length ? `Studied ${logs.length} card${logs.length === 1 ? '' : 's'} in ${fmtDur(time)} today (${trim1(time / logs.length / 1000)}s/card)` : 'No cards have been studied today.')));
   setBottom(h('button', { class: 'btn', onclick: createDeckFlow }, 'Create Deck'), h('button', { class: 'btn', onclick: () => importFlow() }, 'Import File'));
 };
 // ---------- install on phone ----------
@@ -849,6 +849,7 @@ function loadInstaller() {
     el.setAttribute('use-local-storage', '');
     el.setAttribute('disable-screenshots', '');
     el.setAttribute('manual-apple', '');               // Apple: our own steps instead of the component's
+    el.setAttribute('manual-chrome', '');              // Chromium: we open it ourselves on first visit (below)
     el.setAttribute('disable-android-fallback', '');   // no generic "open your browser menu" sheet
     el.setAttribute('install-description', `Install Mnemo to study like an app: it opens from ${OPENS_FROM}, works offline, and your progress stays on this device.`);
     el.addEventListener('pwa-install-available-event', () => { if (current === 'decks') renderers.decks(); });
@@ -857,11 +858,10 @@ function loadInstaller() {
   };
   document.head.append(s);
   // first visit: show the steps automatically (Chromium gets the component's real Install dialog instead, if offered)
-  if (!localStorage.getItem('mnemo:stepsShown') && (IS_PHONE || IS_MAC_SAFARI)) setTimeout(() => {
-    if (canOneTap()) return;   // a real one-tap install is offered instead (never on iPhone/iPad/Mac Safari)
+  if (!localStorage.getItem('mnemo:stepsShown')) setTimeout(() => {
     if ($('.modal-back') || current === 'study') return;
-    localStorage.setItem('mnemo:stepsShown', '1'); showSteps();
-  }, IS_IOS || IS_MAC_SAFARI ? 600 : 3000);
+    localStorage.setItem('mnemo:stepsShown', '1'); showInstallHelp();
+  }, IS_IOS || IS_MAC_SAFARI ? 600 : 2500);
 }
 const UA = navigator.userAgent;
 const IS_SAMSUNG = /SamsungBrowser/i.test(UA);
@@ -870,6 +870,7 @@ const IS_MAC = !IS_IOS && /Macintosh/.test(UA);
 const IS_MAC_SAFARI = IS_MAC && /Safari/.test(UA) && !/Chrome|Chromium|Edg|Firefox/.test(UA);
 const IS_PHONE = IS_IOS || IS_ANDROID;
 const IS_CROS = /CrOS/.test(UA);
+const IS_FIREFOX_DESKTOP = /Firefox\//.test(UA) && !IS_PHONE;
 const IS_IPAD = IS_IOS && !/iPhone|iPod/.test(UA);
 const WHERE = IS_IPAD ? 'top of the screen' : 'bottom right';
 // iPhone/iPad Home Screen apps and Mac Safari Dock apps keep their own storage, separate from the browser tab
@@ -896,6 +897,9 @@ function installSteps() {
     [B('Opened inside Gmail or Google Chat?'), ' Tap ', B('⋮ → Open in Chrome'), ' first.'],
     ['Tap ', B('⋮'), ' → ', B('Install app'), ' (or ', B('Add to home screen'), ') → ', B('Install'), '.'],
     ['Open Mnemo from the new icon (it may be in your apps list).']];
+  if (IS_FIREFOX_DESKTOP) return [
+    [B('Firefox can\'t install apps.'), ' Open this same link in ', B('Chrome'), ', ', B('Edge'), ' or ', B('Safari'), ' and you will see the install steps there.'],
+    ['Or just bookmark this page (', B('Ctrl+D'), ') and study here, it works the same and keeps your progress.']];
   if (IS_MAC_SAFARI) return [
     ['Click ', B('File → Add to Dock…'), ' in the menu bar.'],
     ['Click ', B('Add'), '. Then open Mnemo from your Dock.']];
