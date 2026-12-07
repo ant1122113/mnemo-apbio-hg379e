@@ -31,9 +31,10 @@ It works offline once installed.
 
 - No accounts, no tracking, no analytics, no ads, no cookies.
 - Your cards and progress are stored **only on your device** (browser storage). The app never uploads them — there is no server to upload to; this is a static website.
-- The page is locked down with a Content‑Security‑Policy that only lets it talk to its own site, so it *cannot* send data anywhere else, even by accident. All code (including the install helper) is served from this site — nothing is loaded from Google, CDNs or other third parties.
-- Whoever published the link can't see who opened it or what anyone studied. GitHub (which hosts the site) receives normal web‑server data such as your IP address when the page loads, like any website; see GitHub's privacy statement.
+- This version is locked down with a Content‑Security‑Policy that only lets it talk to its own site, and all code (including the install helper) is served from this site — nothing is loaded from Google, CDNs or other third parties.
+- The publisher gets no visitor logs: they can't see who opened the link or what anyone studied. GitHub (which hosts the site) receives normal web‑server data such as your IP address when the page loads, like any website; it never receives your study data.
 - Exporting is the only way data leaves your device, and only when you choose to.
+- Honest limit: whoever controls this GitHub account could publish a different version later, and installed apps update automatically when online. Every change is public in this repo's history, so anyone can check what is served. Only use it if you trust the person who shared it.
 
 ## How it schedules
 

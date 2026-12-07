@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-rcOwLeZ3VDMek3tbaJ9lwoNaabCQjStGDd75mA/WUVs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-asi2Rt7DhRydWTlx/HYcQZK7sbdWb6uigHwydmYemJU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mnemo</title>
@@ -768,19 +768,39 @@ function loadInstaller() {
     el.setAttribute('manifest-url', 'manifest.webmanifest');
     el.setAttribute('use-local-storage', '');
     el.setAttribute('disable-screenshots', '');
-    el.setAttribute('install-description', 'Install Mnemo to study like an app: it opens from your Home Screen, works offline, and your progress stays on this device.');
+    el.setAttribute('install-description', `Install Mnemo to study like an app: it opens from ${OPENS_FROM}, works offline, and your progress stays on this device.`);
     document.body.append(el);
   };
   document.head.append(s);
 }
-function showInstallHelp() { const el = installer(); if (el?.showDialog) el.showDialog(true); else toast('Open this page in Safari (iPhone) or Chrome (Android), then use Share → Add to Home Screen.', 6000); }
+const UA = navigator.userAgent;
+const IS_SAMSUNG = /SamsungBrowser/i.test(UA);
+const IS_CHROME_IOS = IS_IOS && /CriOS/.test(UA);
+const IS_MAC = !IS_IOS && /Macintosh/.test(UA);
+const IS_MAC_SAFARI = IS_MAC && /Safari/.test(UA) && !/Chrome|Chromium|Edg|Firefox/.test(UA);
+const IS_PHONE = IS_IOS || IS_ANDROID;
+// iPhone/iPad Home Screen apps and Mac Safari Dock apps keep their own storage, separate from the browser tab
+const SEPARATE_STORAGE = IS_IOS || IS_MAC_SAFARI;
+const OPENS_FROM = IS_PHONE ? 'your Home Screen' : IS_MAC ? 'your Dock' : 'your Start menu or taskbar';
+function showInstallHelp() {
+  const el = installer(); if (el?.showDialog) return el.showDialog(true);
+  toast(IS_IOS ? 'Tap Share (square with ↑) → scroll down → Add to Home Screen → Add.' : IS_SAMSUNG ? 'Tap ≡ (bottom bar) → Add page to → Home screen.' : IS_ANDROID ? 'Tap ⋮ → Install app (or Add to home screen).'
+    : IS_MAC_SAFARI ? 'Click File → Add to Dock… → Add.' : 'Click the install icon at the right end of the address bar, or the browser menu → Install.', 7000);
+}
 function installHint() {
   if (!IS_WEB || IS_STANDALONE || localStorage.getItem('mnemo:hideInstall')) return null;
   const close = h('button', { class: 'icon-btn', title: 'Hide', onclick: () => { localStorage.setItem('mnemo:hideInstall', '1'); renderers.decks(); } }, '✕');
-  const lines = [h('b', {}, 'Install Mnemo as an app'), ' — ', h('a', { onclick: showInstallHelp }, 'show me how'), '.'];
-  if (IS_IOS) lines.push(h('br'), 'On iPhone it must be ', h('b', {}, 'Safari'), '. Opened from Gmail or Google Chat? Tap the ', h('b', {}, 'compass / "Open in Safari"'), ' button first, then ', h('b', {}, 'Share → Add to Home Screen'), '.');
-  else if (IS_ANDROID) lines.push(h('br'), 'Opened from Gmail or Google Chat? Tap ', h('b', {}, '⋮ → Open in Chrome'), ' first, then ', h('b', {}, '⋮ → Install app'), '.');
-  lines.push(h('br'), 'Your progress is saved only on this device, in the installed app.');
+  const B = t => h('b', {}, t);
+  const lines = [h('div', { class: 'row', style: 'margin-bottom:4px' }, B('Get Mnemo as an app'), h('button', { class: 'btn small primary', onclick: showInstallHelp }, 'Install'))];
+  if (IS_CHROME_IOS) lines.push('In Chrome: tap ', B('Share'), ' (square with ↑, top right) → scroll down → ', B('Add to Home Screen'), ' → ', B('Add'), '.');
+  else if (IS_IOS) lines.push('Use Safari or Chrome, not inside the Gmail or Chat app (tap the ', B('compass / "Open in Safari"'), ' button first). Then tap ', B('Share'), ' (square with ↑) → scroll down → ', B('Add to Home Screen'), ' → ', B('Add'), '.');
+  else if (IS_SAMSUNG) lines.push('Opened inside Google Chat? First tap ', B('⋮ → Open in Samsung Internet'), '. Then tap ', B('Install'), ' (or ', B('≡ → Add page to → Home screen'), '). The icon may be in your apps list.');
+  else if (IS_ANDROID) lines.push('Opened inside Gmail or Google Chat? First tap ', B('⋮ → Open in Chrome'), '. Then tap ', B('Install'), ' (or ', B('⋮ → Install app / Add to home screen'), '). The icon may be in your apps list.');
+  else if (IS_MAC_SAFARI) lines.push('In Safari: click ', B('File → Add to Dock…'), ' → ', B('Add'), '. Then open Mnemo from your Dock.');
+  else lines.push('Click ', B('Install'), ' or the install icon at the right end of the address bar. School computer that blocks it? Bookmark this page instead, it works the same in the browser.');
+  lines.push(h('br'), SEPARATE_STORAGE
+    ? h('span', {}, B('Important:'), ' the app keeps its own progress, separate from this browser tab. Install first, then always study from the app icon.')
+    : 'Your progress is saved in this browser on this device, and the installed app shares it. It never leaves your device.');
   return h('div', { class: 'install-hint' }, h('div', {}, lines), close);
 }
 
@@ -982,13 +1002,18 @@ function studyBar() {
     ? `<span class="on">${cnt.rev}</span> <span class="muted">left (custom study session)</span>`
     : `<span style="color:var(--new)" class="${which === 'new' ? 'on' : ''}">${cnt.new}</span> + <span style="color:var(--learn)" class="${which === 'lrn' ? 'on' : ''}">${cnt.lrn}</span> + <span style="color:var(--review)" class="${which === 'rev' ? 'on' : ''}">${cnt.rev}</span>` });
   let mid;
-  if (!study.revealed) mid = h('div', { class: 'study-mid' }, counts, h('button', { class: 'btn', style: 'min-width:160px', onclick: showAnswer }, 'Show Answer'));
+  const keys = !matchMedia('(pointer: coarse)').matches;   // keyboard hints only on computers
+  if (!study.revealed) mid = h('div', { class: 'study-mid' }, counts, h('button', { class: 'btn', style: 'min-width:160px', onclick: showAnswer }, 'Show Answer', keys ? h('span', { class: 'muted small' }, ' (Space)') : null));
   else {
-    const names = [['Again', 'again'], ['Hard', 'hard'], ['Good', 'good'], ['Easy', 'easy']];
-    mid = h('div', { class: 'ans-row' }, names.map(([n, cls], i) => {
-      const sub = study.mode === 'practice' ? ['soon', 'later', 'done', 'done'][i] : S.config.showIntervals ? nextLabel(c, i + 1) : '';
-      return h('div', { class: 'ans-col' }, h('small', {}, sub), h('button', { class: 'btn ans ' + cls, onclick: () => answerCard(i + 1) }, n));
+    const names = [['Again', 'again', "Didn't know it: see it again soon"], ['Hard', 'hard', 'Knew it, but barely'], ['Good', 'good', 'Knew it'], ['Easy', 'easy', 'Too easy: wait longer']];
+    // spell out units so "1m" can't be read as "1 month"
+    const words = s => s.replace(/^<1m$/, 'under 1 min').replace(/^(\d+(?:\.\d+)?)m$/, '$1 min').replace(/^(\d+(?:\.\d+)?)h$/, '$1 h').replace(/^1d$/, '1 day').replace(/^(\d+)d$/, '$1 days').replace(/mo$/, ' months').replace(/y$/, ' years');
+    const row = h('div', { class: 'ans-row' }, names.map(([n, cls, tip], i) => {
+      const sub = study.mode === 'practice' ? ['soon', 'later', 'done', 'done'][i] : S.config.showIntervals ? words(nextLabel(c, i + 1)) : '';
+      return h('div', { class: 'ans-col' }, h('small', {}, sub), h('button', { class: 'btn ans ' + cls, title: tip + (keys ? ` (key ${i + 1})` : ''), onclick: () => answerCard(i + 1) }, n));
     }));
+    const tipLine = S.revlog.length < 30 ? h('small', { class: 'muted', style: 'font-size:11.5px' }, "Didn't know it → Again · Knew it → Good" + (keys ? ' · keys 1–4' : '')) : null;
+    mid = h('div', { class: 'study-mid' }, row, tipLine);
   }
   const b = setBottom(h('button', { class: 'btn', onclick: editCurrent }, 'Edit'), mid, h('button', { class: 'btn', onclick: e => studyMenu(e) }, 'More'));
   b.firstChild.classList.add('study-bar');
