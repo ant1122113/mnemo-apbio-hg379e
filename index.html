@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-S08zdB0SQ2TzJL2SBZMys4GurLizV08cAR+PQntEON0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-E0qcxeTRAXXBkdASmiCbxmqngyjWR+Mf1/cRU/LUPjQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mnemo</title>
@@ -85,6 +85,18 @@ td.num.total,th.total{color:var(--muted);width:64px;padding-left:16px}
 table.decktbl th:nth-child(2){white-space:nowrap}
 .center{text-align:center}
 .studied{margin-top:18px;text-align:center;color:var(--muted)}
+/* activity heatmap (GitHub-style) */
+:root{--hm0:#ebedf0;--hm1:#9be9a8;--hm2:#40c463;--hm3:#30a14e;--hm4:#216e39}
+[data-theme=dark]{--hm0:#3a3a3a;--hm1:#1f6a38;--hm2:#2b9348;--hm3:#3cc061;--hm4:#7ee69a}
+.heatmap{margin-top:22px;border:1px solid var(--border);border-radius:6px;padding:12px 14px 10px}
+.heatmap h3{font-size:14px;font-weight:600;margin-bottom:8px}
+.heatmap svg{width:100%;height:auto;display:block}
+.heatmap svg text{fill:var(--muted);font-size:9px}
+.heatmap rect.d{stroke:rgba(0,0,0,.06);stroke-width:.5}
+.heatmap rect.d:hover{stroke:var(--text);stroke-width:1}
+.heatmap .foot{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:var(--muted)}
+.heatmap .foot i{display:inline-block;width:10px;height:10px;border-radius:2px}
+.heatmap .info{flex:1;min-height:16px}
 .bottom-bar{position:fixed;left:0;right:0;bottom:0;background:var(--bar);border-top:1px solid var(--border);padding:8px 12px;z-index:10}
 .bottom-bar .inner{display:flex;align-items:center;justify-content:center;gap:8px;max-width:900px;margin:0 auto}
 
@@ -139,6 +151,17 @@ table.ovtbl td:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .bmain{min-width:0}
 .bactions{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}
 .tablewrap{max-height:42vh;overflow:auto;border:1px solid var(--border)}
+/* paste import (Quizlet-style) */
+.paste textarea{width:100%;min-height:170px;resize:vertical;font:13px/1.5 ui-monospace,Menlo,monospace;tab-size:12}
+.paste .seps{display:flex;gap:40px;flex-wrap:wrap;margin:12px 0 4px}
+.paste .seps b{display:block;font-size:13px;margin-bottom:4px}
+.paste .seps label{display:flex;align-items:center;gap:6px;padding:3px 0;cursor:pointer}
+.paste .seps input[type=text]{width:110px;padding:2px 6px}
+.paste .pv{max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:4px;margin-top:6px}
+.paste .pv td{vertical-align:top;white-space:normal}
+.paste .pv td.n{color:var(--muted);width:30px;text-align:right}
+.paste .pv td.t{font-weight:600;width:35%}
+.paste .warn{color:var(--again);font-size:12px;margin-top:6px}
 table.grid{width:100%;border-collapse:collapse;font-size:13px}
 table.grid th{position:sticky;top:0;background:var(--bar);text-align:left;font-weight:600;padding:4px 8px;cursor:pointer;white-space:nowrap;user-select:none;border-bottom:1px solid var(--border)}
 table.grid td{padding:3px 8px;border-bottom:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px}
@@ -799,6 +822,41 @@ function show(view) {
 /* =====================================================================
    DECK BROWSER
    ===================================================================== */
+/* Activity heatmap: one square per day for the last year, colored by how many
+   cards were answered that day. Read-only: built from S.revlog, saves nothing. */
+const HM_LEVELS = [[1, 24], [25, 49], [50, 99], [100, Infinity]];
+function hmLevel(n) { if (!n) return 0; for (let i = 0; i < HM_LEVELS.length; i++) if (n <= HM_LEVELS[i][1]) return i + 1; return 4; }
+function activityHeatmap() {
+  const today = dayNum(), per = new Map();
+  for (const r of S.revlog) { const d = dayNum(r.id), x = per.get(d) || { n: 0, t: 0 }; x.n++; x.t += r.time || 0; per.set(d, x); }
+  const wd = d => (new Date(d * 86400000).getUTCDay() + 6) % 7;   // 0 = Monday
+  const WEEKS = 53, start = today - wd(today) - (WEEKS - 1) * 7;   // Monday, 52 weeks before this week
+  const C = 11, G = 2, L = 26, T = 14, NS = 'http://www.w3.org/2000/svg';
+  const W = L + WEEKS * (C + G), H = T + 7 * (C + G);
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const add = (tag, a, txt) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; svg.append(e); return e; };
+  [[0, 'Mon'], [2, 'Wed'], [4, 'Fri']].forEach(([r, t]) => add('text', { x: 0, y: T + r * (C + G) + C - 2 }, t));
+  const info = h('span', { class: 'info' });
+  const describe = (d, x) => `${dayLabel(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}: ` + (x ? `${x.n} card${x.n === 1 ? '' : 's'} in ${fmtDur(x.t)}` : 'no cards');
+  let total = 0, days = 0, lastMonth = null, lastLabelCol = -9;
+  for (let w = 0; w < WEEKS; w++) {
+    const mon = start + w * 7, m = dayLabel(mon, { month: 'short' });
+    if (m !== lastMonth) { if (w > 0 && w - lastLabelCol >= 3 && w < WEEKS - 1) { add('text', { x: L + w * (C + G), y: T - 4 }, m); lastLabelCol = w; } lastMonth = m; }
+    for (let r = 0; r < 7; r++) {
+      const d = mon + r; if (d > today) break;
+      const x = per.get(d); if (x) { total += x.n; days++; }
+      const rect = add('rect', { class: 'd', x: L + w * (C + G), y: T + r * (C + G), width: C, height: C, rx: 2, ry: 2, fill: `var(--hm${hmLevel(x?.n)})` });
+      const tip = document.createElementNS(NS, 'title'); tip.textContent = describe(d, x); rect.append(tip);
+      rect.addEventListener('mouseenter', () => { info.textContent = describe(d, x); });
+    }
+  }
+  svg.addEventListener('mouseleave', () => { info.textContent = ''; });
+  const key = [0, 1, 2, 3, 4].map(i => h('i', { style: `background:var(--hm${i})`, title: i ? `${HM_LEVELS[i - 1][0]}${HM_LEVELS[i - 1][1] === Infinity ? '+' : '–' + HM_LEVELS[i - 1][1]} cards` : 'No cards' }));
+  return h('div', { class: 'heatmap' },
+    h('h3', {}, `${total} card${total === 1 ? '' : 's'} studied on ${days} day${days === 1 ? '' : 's'} in the last year`),
+    svg,
+    h('div', { class: 'foot' }, info, 'Less', key, 'More'));
+}
 renderers.decks = function () {
   unburyIfNeeded();
   const v = $('#view-decks'); v.innerHTML = '';
@@ -823,8 +881,9 @@ renderers.decks = function () {
   v.append(h('div', { class: 'decks' },
     installHint(),   // first thing on the screen until the app is installed (or the box is closed)
     h('table', { class: 'decktbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Deck'), h('th', { title: 'New cards that will be introduced today' }, h('span', { class: 'long' }, 'New today'), h('span', { class: 'short', style: 'display:none' }, 'New')), h('th', {}, 'Learn'), h('th', {}, 'Due'), h('th', { class: 'total' }, 'Total'), h('th'))), tbody),
-    h('div', { class: 'studied' }, logs.length ? `Studied ${logs.length} card${logs.length === 1 ? '' : 's'} in ${fmtDur(time)} today (${trim1(time / logs.length / 1000)}s/card)` : 'No cards have been studied today.')));
-  setBottom(h('button', { class: 'btn', onclick: createDeckFlow }, 'Create Deck'), h('button', { class: 'btn', onclick: () => importFlow() }, 'Import File'));
+    h('div', { class: 'studied' }, logs.length ? `Studied ${logs.length} card${logs.length === 1 ? '' : 's'} in ${fmtDur(time)} today (${trim1(time / logs.length / 1000)}s/card)` : 'No cards have been studied today.'),
+    activityHeatmap()));
+  setBottom(h('button', { class: 'btn', onclick: createDeckFlow }, 'Create Deck'), h('button', { class: 'btn', onclick: pasteImportFlow }, 'Paste Terms'), h('button', { class: 'btn', onclick: () => importFlow() }, 'Import File'));
 };
 // ---------- install on phone ----------
 const IS_STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -1707,6 +1766,105 @@ function parseDelimited(text, sep) {
   }
   if (field || row.length) { row.push(field); rows.push(row); }
   return rows.filter(r => r.some(x => x.trim()));
+}
+/* =====================================================================
+   PASTE IMPORT (Quizlet-style): paste "term <sep> definition" lines,
+   preview them, and add them as a new deck (or to an existing one).
+   ===================================================================== */
+const PASTE_GUESS = [['\t', 'tab'], [' - ', 'custom'], [' – ', 'custom'], [' — ', 'custom'], [': ', 'custom'], [' = ', 'custom'], [',', 'comma']];
+function parsePasted(text, termSep, cardSep) {
+  const raw = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  let chunks = cardSep === '\n' ? raw.split('\n') : raw.split(cardSep);
+  const cards = [], bad = [];
+  for (let i = 0; i < chunks.length; i++) {
+    let line = chunks[i].trim();
+    if (!line) continue;
+    if (/^\|?\s*:?-{2,}/.test(line)) continue;                                   // markdown table divider |---|---|
+    if (line.startsWith('|') && /^\|?\s*:?-{2,}/.test((chunks[i + 1] || '').trim())) continue;   // markdown table header row
+    let term, def;
+    if (line.startsWith('|') && line.indexOf('|', 1) > 0) {                       // markdown table row | term | definition |
+      const cells = line.replace(/^\||\|$/g, '').split('|').map(x => x.trim());
+      term = cells[0]; def = cells.slice(1).filter(Boolean).join(' — ');
+    } else {
+      line = line.replace(/^(?:[-*•]\s+|\d{1,3}[.)]\s+)/, '');                   // list bullets / numbering
+      const at = termSep ? line.indexOf(termSep) : -1;
+      if (at < 0) { bad.push(line); continue; }
+      term = line.slice(0, at); def = line.slice(at + termSep.length);
+    }
+    const tidy = x => (x || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').trim();
+    term = tidy(term); def = tidy(def);
+    if (!term || !def) { bad.push(line); continue; }
+    cards.push([term, def]);
+  }
+  return { cards, bad };
+}
+function pasteImportFlow() {
+  if ($('.paste')) return;   // already open
+  const st = { term: 'tab', termCustom: '', card: 'nl', cardCustom: '', touched: false }, rid = uid();
+  const deckIn = h('input', { class: 'input', list: 'pasteDecks', value: '', placeholder: 'e.g. Spanish Vocab or AP Biology::Unit 4' });
+  const deckDl = h('datalist', { id: 'pasteDecks' }, deckList().map(d => h('option', { value: d.name })));
+  const ta = h('textarea', { class: 'input', spellcheck: 'false', placeholder: 'Word 1\tDefinition 1\nWord 2\tDefinition 2\nWord 3\tDefinition 3' });
+  const radio = (group, val, label, extra) => h('label', {},
+    h('input', { type: 'radio', name: 'paste-' + group + rid, 'data-g': group, 'data-v': val, checked: st[group] === val, onchange: () => { st[group] = val; st.touched = true; upd(); } }), label, extra || null);
+  const termCustom = h('input', { type: 'text', class: 'input', value: st.termCustom, placeholder: 'Custom', oninput: e => { st.termCustom = e.target.value; st.term = 'custom'; st.touched = true; syncRadios(); upd(); } });
+  const cardCustom = h('input', { type: 'text', class: 'input', value: st.cardCustom, placeholder: 'Custom', oninput: e => { st.cardCustom = e.target.value; st.card = 'custom'; st.touched = true; syncRadios(); upd(); } });
+  const seps = h('div', { class: 'seps' },
+    h('div', {}, h('b', {}, 'Between term and definition'), radio('term', 'tab', 'Tab'), radio('term', 'comma', 'Comma'), radio('term', 'custom', '', termCustom)),
+    h('div', {}, h('b', {}, 'Between cards'), radio('card', 'nl', 'New line'), radio('card', 'semi', 'Semicolon'), radio('card', 'custom', '', cardCustom)));
+  const syncRadios = () => $$('input[type=radio]', seps).forEach(r => { r.checked = st[r.dataset.g] === r.dataset.v; });
+  const head = h('h3', { style: 'font-size:14px;margin-top:10px' }), pv = h('div', { class: 'pv' }), warn = h('div', { class: 'warn' });
+  let result = { cards: [], bad: [] }, importBtn;
+  const termSep = () => st.term === 'tab' ? '\t' : st.term === 'comma' ? ',' : st.termCustom;
+  const cardSep = () => st.card === 'nl' ? '\n' : st.card === 'semi' ? ';' : (st.cardCustom || '\n');
+  function guess() {
+    if (st.touched) return;
+    const lines = ta.value.split('\n').map(l => l.trim()).filter(Boolean);
+    if (!lines.length || lines.filter(l => l.startsWith('|')).length > lines.length / 2) return;
+    for (const [sep, kind] of PASTE_GUESS) {
+      if (lines.filter(l => l.includes(sep)).length >= Math.max(1, lines.length * 0.6)) {
+        st.term = kind; if (kind === 'custom') { st.termCustom = sep; termCustom.value = sep; }
+        syncRadios(); return;
+      }
+    }
+  }
+  function upd() {
+    result = parsePasted(ta.value, termSep(), cardSep());
+    const n = result.cards.length;
+    head.innerHTML = ''; head.append('Preview ', h('span', { class: 'muted small', style: 'font-weight:400' }, `${n} card${n === 1 ? '' : 's'}`));
+    pv.innerHTML = '';
+    if (!n) pv.append(h('div', { class: 'empty', style: 'padding:14px' }, 'Nothing to preview yet.'));
+    else pv.append(h('table', { class: 'simple' }, result.cards.slice(0, 200).map(([t, d], i) => h('tr', {}, h('td', { class: 'n' }, i + 1), h('td', { class: 't' }, t), h('td', {}, d))),
+      n > 200 ? h('tr', {}, h('td'), h('td', { class: 'muted', colspan: 2 }, `…and ${n - 200} more`)) : null));
+    warn.textContent = result.bad.length ? `${result.bad.length} line${result.bad.length === 1 ? '' : 's'} had no separator and will be skipped, e.g. “${result.bad[0].slice(0, 60)}”` : '';
+    if (importBtn) importBtn.disabled = !n;
+  }
+  ta.addEventListener('input', () => { guess(); upd(); });
+  const body = h('div', { class: 'paste' },
+    h('label', { class: 'lbl' }, 'Deck name'), deckIn, deckDl,
+    h('div', { class: 'muted small', style: 'margin:3px 0 10px' }, 'A new deck is made with this name. Type the name of a deck you already have to add to it instead.'),
+    h('label', { class: 'lbl' }, 'Copy and paste your terms here (from ChatGPT, Word, Excel, Google Docs, etc.)'), ta,
+    h('div', { class: 'muted small', style: 'margin-top:3px' }, 'Tip for ChatGPT: ask for “one term per line, written as term - definition”. Mnemo spots the separator by itself; bullets, numbers, **bold** and tables are cleaned up.'),
+    seps, head, pv, warn);
+  const m = modal({ title: 'Import your terms', body, wide: true, buttons: [
+    { label: 'Cancel' },
+    { label: 'Import', kind: 'primary', action: () => {
+      const name = deckIn.value.trim();
+      if (!name) { toast('Give the deck a name first.'); deckIn.focus(); return false; }
+      if (!result.cards.length) return false;
+      const deckId = ensureDeck(name);
+      const have = new Set(Object.values(S.notes).filter(x => x.deckId === deckId).map(x => stripHtml(x.fields.front || '').trim().toLowerCase()));
+      let added = 0, dup = 0;
+      for (const [t, d] of result.cards) {
+        const key = t.trim().toLowerCase();
+        if (have.has(key)) { dup++; continue; }
+        have.add(key); addNote('basic', deckId, { front: esc(t), back: esc(d) }); added++;
+      }
+      save(); show('decks');
+      toast(`Added ${added} card${added === 1 ? '' : 's'} to “${S.decks[deckId].name}”` + (dup ? ` (${dup} already there, skipped)` : '') + '.', 4000);
+    } }] });
+  importBtn = $$('.modal-foot .btn', m.el).pop(); importBtn.disabled = true;
+  m.el.style.width = 'min(900px,100%)';
+  upd(); setTimeout(() => deckIn.focus(), 40);
 }
 function importFlow() {
   const p = h('input', { type: 'file', accept: '.json,.txt,.csv,.tsv', style: 'display:none' });
